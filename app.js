@@ -68,19 +68,22 @@ async function open(port) {
     }
   }
 }
+// 블루투스 직렬 포트만 달라고 해야 크롬이 '주변 기기' 권한을 직접 묻는다. 조건이 없으면 권한이 없을 때 빈 목록만 나온다
+const SPP = '00001101-0000-1000-8000-00805f9b34fb';
+const ASK = { allowedBluetoothServiceClassIds: [SPP], filters: [{ bluetoothServiceClassId: SPP }] };
 async function connect(pick) {
   $('msg').textContent = ''; $('connect').disabled = true; $('connect').textContent = '연결하는 중…';
   let known = false;
   try {
     let port = pick ? null : (await navigator.serial.getPorts())[0];
     known = !!port;
-    if (!port) port = await navigator.serial.requestPort();
+    if (!port) port = await navigator.serial.requestPort(ASK);
     await open(port);
     Object.assign(S, { port, writer: port.writable.getWriter(), busySince: 0, move: null, horn: false, lamp: false, blocked: false, stops: 3, hornOff: 1, beat: 0, closing: false });
     S.timer = setInterval(tick, 120); $('other').hidden = true; draw(); listen(port); tick();
     navigator.wakeLock?.request('screen').then(l => S.lock = l).catch(() => {});
   } catch (e) {
-    if (e.name === 'NotFoundError') $('msg').textContent = '바이봇을 고르지 않았어요. 목록에 HC-06이 없으면 휴대폰 블루투스 설정에서 먼저 등록해 주세요.';
+    if (e.name === 'NotFoundError') $('msg').textContent = '바이봇을 고르지 않았어요. 목록이 비어 있으면 휴대폰 설정 → 애플리케이션 → Chrome → 권한에서 주변 기기를 허용하고, 크롬을 완전히 닫았다가 다시 열어 주세요.';
     else { $('msg').textContent = `연결하지 못했어요. 휴대폰 블루투스 설정의 등록된 기기에 HC-06이 있는지 보고, 바이봇 전원을 껐다 켠 뒤 다시 눌러 주세요. (원인: ${e.name} ${e.message})`; $('other').hidden = !known; }
   } finally { $('connect').disabled = false; $('connect').textContent = '바이봇 연결하기'; }
 }
