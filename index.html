@@ -25,6 +25,7 @@ h1{font-size:30px;line-height:1.25;margin:0;font-weight:800}
 #msg:not(:empty){color:var(--silk);border:2px solid var(--red);border-radius:12px;padding:10px 14px}
 .go{background:var(--silk);color:var(--ink);font-weight:800;font-size:20px;min-height:60px;padding:0 34px;border-radius:14px}
 .go:disabled{opacity:.6}
+a.go{display:inline-flex;align-items:center;text-decoration:none}
 .link{text-decoration:underline;text-underline-offset:4px;min-height:44px;padding:0 12px}
 /* 조종 */
 #drive{display:grid;grid-template-rows:auto 1fr auto;gap:12px;height:100dvh;touch-action:none}
@@ -63,6 +64,7 @@ header i{width:12px;height:12px;border-radius:50%;background:var(--led);box-shad
   <p id="guide">바이봇의 전원을 켜고, 휴대폰 블루투스 설정에서 HC-06을 먼저 등록해 주세요. 비밀번호는 1234예요.</p>
   <p id="msg" role="alert"></p>
   <button class="go" id="connect">바이봇 연결하기</button>
+  <a class="go" id="chrome" hidden href="intent://cosan75.github.io/bybot-remote/#Intent;scheme=https;package=com.android.chrome;end">크롬으로 열기</a>
   <button class="link" id="other" hidden>다른 바이봇 고르기</button>
 </main>
 <main id="drive" hidden>

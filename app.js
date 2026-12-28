@@ -128,7 +128,12 @@ addEventListener('blur', release);
 document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
-if (!('serial' in navigator)) {
+// 안드로이드의 다른 브라우저(삼성 인터넷, 카카오톡, 네이버 등)에서는 크롬으로 넘긴다
+const UA = navigator.userAgent;
+if (/Android/.test(UA) && /SamsungBrowser|KAKAOTALK|NAVER|; wv\)|Firefox|EdgA|OPR\/|Whale/i.test(UA)) {
+  $('connect').hidden = true; $('chrome').hidden = false;
+  $('guide').textContent = '지금 브라우저에서는 바이봇을 고를 수 없어요. 아래 버튼을 눌러 크롬으로 열어 주세요.';
+} else if (!('serial' in navigator)) {
   $('connect').hidden = true;
   $('guide').textContent = '이 브라우저에서는 바이봇에 연결할 수 없어요. 안드로이드 휴대폰에서 최신 크롬으로 열어 주세요. 아이폰은 바이봇의 블루투스와 연결되지 않아요.';
 }
