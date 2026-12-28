@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id), enc = new TextEncoder();
 const S = { port: null, writer: null, busySince: 0, move: null, horn: false, lamp: false, blocked: false, speed: CONFIG.startSpeed, stops: 0, hornOff: 0, beat: 0, timer: 0, lock: null, closing: false };
 
+const PC = !/Android|iPhone|iPad/.test(navigator.userAgent);
+
 // ---------- 화면 ----------
 function draw() {
   const on = !!S.writer;
@@ -9,7 +11,7 @@ function draw() {
   $('wr').setAttribute('class', 'wheel ' + (S.move ? S.move.right : ''));
   const warn = S.blocked && (!S.move || 'FGI'.includes(S.move.code));
   $('say').className = warn ? 'warn' : '';
-  const text = warn ? CONFIG.blocked : S.move ? S.move.name : CONFIG.idle;
+  const text = warn ? CONFIG.blocked : S.move ? S.move.name : PC ? CONFIG.idlePC : CONFIG.idle;
   if ($('say').textContent !== text) $('say').textContent = text;
   if (!S.move) $('knob').style.transform = '';
   $('lamp').setAttribute('aria-pressed', S.lamp); $('lamp').textContent = S.lamp ? '전등 끄기' : '전등 켜기';
@@ -83,8 +85,8 @@ async function connect(pick) {
     S.timer = setInterval(tick, 120); $('other').hidden = true; draw(); listen(port); tick();
     navigator.wakeLock?.request('screen').then(l => S.lock = l).catch(() => {});
   } catch (e) {
-    if (e.name === 'NotFoundError') $('msg').textContent = '바이봇을 고르지 않았어요. 목록이 비어 있으면 휴대폰 설정 → 애플리케이션 → Chrome → 권한에서 주변 기기를 허용하고, 크롬을 완전히 닫았다가 다시 열어 주세요.';
-    else { $('msg').textContent = `연결하지 못했어요. 휴대폰 블루투스 설정의 등록된 기기에 HC-06이 있는지 보고, 바이봇 전원을 껐다 켠 뒤 다시 눌러 주세요. (원인: ${e.name} ${e.message})`; $('other').hidden = !known; }
+    if (e.name === 'NotFoundError') $('msg').textContent = PC ? '바이봇을 고르지 않았어요. 목록에서 HC-06을 누르고 연결을 눌러 주세요.' : '바이봇을 고르지 않았어요. 목록이 비어 있으면 휴대폰 설정 → 애플리케이션 → Chrome → 권한에서 주변 기기를 허용하고, 크롬을 완전히 닫았다가 다시 열어 주세요.';
+    else { $('msg').textContent = `연결하지 못했어요. ${PC ? '컴퓨터' : '휴대폰'} 블루투스 설정의 등록된 기기에 HC-06이 있는지 보고, 바이봇 전원을 껐다 켠 뒤 다시 눌러 주세요. (원인: ${e.name} ${e.message})`; $('other').hidden = !known; }
   } finally { $('connect').disabled = false; $('connect').textContent = '바이봇 연결하기'; }
 }
 async function close() {
@@ -133,6 +135,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 // 안드로이드의 다른 브라우저(삼성 인터넷, 카카오톡, 네이버 등)에서는 크롬으로 넘긴다
 const UA = navigator.userAgent;
+if (PC) $('guide').textContent = '바이봇의 전원을 켜고 아래 버튼을 누른 뒤, 목록에서 HC-06을 골라 주세요.';
 if (/Android/.test(UA) && /SamsungBrowser|KAKAOTALK|NAVER|; wv\)|Firefox|EdgA|OPR\/|Whale/i.test(UA)) {
   $('connect').hidden = true; $('chrome').hidden = false;
   $('guide').textContent = '지금 브라우저에서는 바이봇을 고를 수 없어요. 아래 버튼을 눌러 크롬으로 열어 주세요.';
