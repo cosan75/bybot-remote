@@ -1,5 +1,5 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>바이봇 센서</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:14px;padding:20px;text-align:center;background:#0b4a30;color:#f3f7ef;font:500 18px/1.6 system-ui,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:break-word}a{color:#8dffb0}</style>
-<script>/* 그냥 열면 센서 값 큰 화면, ?blocks 를 붙이면 블록 화면 */const url='https://snap.berkeley.edu/snap/snap.html#open:'+new URL('sensors.xml',location.href.split('?')[0])+(location.search==='?blocks'?'&editMode':'')+'&lang=ko';location.replace(url)</script></head>
-<body><p>스냅을 여는 중이에요.</p><p><a href="https://snap.berkeley.edu/snap/snap.html#open:https://cosan75.github.io/bybot-remote/snap/sensors/sensors.xml&amp;lang=ko">열리지 않으면 여기를 누르세요</a></p></body></html>
+<script>/* 그냥 열면 센서 값 큰 화면, ?blocks 를 붙이면 블록 화면 */const blocks=location.search==='?blocks';const url='https://snap.berkeley.edu/snap/snap.html#'+(blocks?'open:':'run:')+new URL('sensors.xml',location.href.split('?')[0])+(blocks?'&editMode':'&noRun')+'&lang=ko';location.replace(url)</script></head>
+<body><p>스냅을 여는 중이에요.</p><p><a href="https://snap.berkeley.edu/snap/snap.html#run:https://cosan75.github.io/bybot-remote/snap/sensors/sensors.xml&amp;noRun&amp;lang=ko">열리지 않으면 여기를 누르세요</a></p></body></html>
