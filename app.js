@@ -53,6 +53,21 @@ async function listen(port) {
   } catch {}
   if (S.port === port && !S.closing) lost();
 }
+// HC-06은 첫 시도에 실패하는 일이 있어 세 번까지 다시 연다
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function open(port) {
+  for (let n = 1; ; n++) {
+    $('connect').textContent = n > 1 ? `연결하는 중… (${n}번째)` : '연결하는 중…';
+    try {
+      await Promise.race([port.open({ baudRate: 9600 }), wait(15000).then(() => { throw new DOMException('no answer in 15s', 'TimeoutError'); })]);
+      return;
+    } catch (e) {
+      if (n >= 3 || e.name === 'TimeoutError') throw e;
+      if (e.name === 'InvalidStateError') try { await port.close(); } catch {}
+      await wait(900);
+    }
+  }
+}
 async function connect(pick) {
   $('msg').textContent = ''; $('connect').disabled = true; $('connect').textContent = '연결하는 중…';
   let known = false;
@@ -60,13 +75,13 @@ async function connect(pick) {
     let port = pick ? null : (await navigator.serial.getPorts())[0];
     known = !!port;
     if (!port) port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 9600 });
+    await open(port);
     Object.assign(S, { port, writer: port.writable.getWriter(), busySince: 0, move: null, horn: false, lamp: false, blocked: false, stops: 3, hornOff: 1, beat: 0, closing: false });
     S.timer = setInterval(tick, 120); $('other').hidden = true; draw(); listen(port); tick();
     navigator.wakeLock?.request('screen').then(l => S.lock = l).catch(() => {});
   } catch (e) {
     if (e.name === 'NotFoundError') $('msg').textContent = '바이봇을 고르지 않았어요. 목록에 HC-06이 없으면 휴대폰 블루투스 설정에서 먼저 등록해 주세요.';
-    else { $('msg').textContent = '연결하지 못했어요. 바이봇 전원을 확인하고, 다른 블루투스 앱이 연결되어 있으면 끊은 뒤 다시 눌러 주세요.'; $('other').hidden = !known; }
+    else { $('msg').textContent = `연결하지 못했어요. 휴대폰 블루투스 설정의 등록된 기기에 HC-06이 있는지 보고, 바이봇 전원을 껐다 켠 뒤 다시 눌러 주세요. (원인: ${e.name} ${e.message})`; $('other').hidden = !known; }
   } finally { $('connect').disabled = false; $('connect').textContent = '바이봇 연결하기'; }
 }
 async function close() {
