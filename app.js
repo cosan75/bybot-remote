@@ -5,7 +5,7 @@ const PC = !/Android|iPhone|iPad/.test(navigator.userAgent);
 
 // ---------- 바퀴 방향 맞추기 ----------
 // 보드의 모터 자리 두 개(a, b)가 실제로 어느 바퀴이고 어느 쪽으로 도는지 적어 둔다. side = 바퀴, sign = '앞' 신호에 앞으로 돌면 1, 뒤로 돌면 -1
-const KEY = 'bybot-wheels', NORMAL = { a: { side: 'right', sign: 1 }, b: { side: 'left', sign: 1 } };
+const KEY = 'bybot-wheels-2', NORMAL = { a: { side: 'right', sign: 1 }, b: { side: 'left', sign: 1 } };
 const LETTER = { '1,1': 'F', '-1,-1': 'B', '1,-1': 'L', '-1,1': 'R', '1,0': 'G', '0,1': 'I', '-1,0': 'H', '0,-1': 'J' };   // bybot_phone.ino의 a, b
 const good = w => ['a', 'b'].every(k => ['left', 'right'].includes(w?.[k]?.side) && [1, -1].includes(w[k].sign)) && w.a.side !== w.b.side;
 let wheels = null;
@@ -121,25 +121,31 @@ $('bye').onclick = async () => {
   close();
 };
 
-// ---------- 방향 맞추기 화면: 모터를 하나씩 '뒤' 신호(H, J)로 돌린다. 뒤 신호는 앞 물체 때문에 막히지 않는다 ----------
+// ---------- 방향 맞추기 화면: '뒤로'(B)와 '오른쪽'(R) 글자를 한 번씩 보내고 로봇이 어떻게 움직였는지 묻는다. 두 글자는 앞 물체 때문에 막히지 않는다 ----------
+const SAW = { front: [1, 1], back: [-1, -1], left: [-1, 1], right: [1, -1] };   // 본 움직임 → [왼쪽 바퀴, 오른쪽 바퀴]
+function solve(b, r) {   // B = a뒤+b뒤, R = a뒤+b앞 이므로 두 움직임에서 모터 a, b가 돌리는 바퀴를 구한다
+  const one = v => v[0] && !v[1] ? { side: 'left', sign: v[0] } : v[1] && !v[0] ? { side: 'right', sign: v[1] } : null;
+  return { a: one([0, 1].map(i => -(b[i] + r[i]) / 2)), b: one([0, 1].map(i => (r[i] - b[i]) / 2)) };
+}
 let tryTimer = 0;
-function startTune(msg = '') { release(); S.tune = { step: 'a', got: {} }; showTune(msg); draw(); }
+function startTune(msg = '') { release(); S.tune = { step: 0, got: [] }; showTune(msg); draw(); }
 function showTune(msg = '') {
-  $('tstep').textContent = S.tune.step === 'a' ? '첫 번째 바퀴' : '두 번째 바퀴';
-  $('tmsg').textContent = msg; $('answers').hidden = true; $('try').textContent = '바퀴 돌려 보기'; $('skip').hidden = !wheels;
+  $('tstep').textContent = S.tune.step ? '두 번째 움직임' : '첫 번째 움직임';
+  $('tmsg').textContent = msg; $('answers').hidden = true; $('try').textContent = '움직여 보기'; $('skip').hidden = !wheels;
 }
 $('try').onclick = () => {
   if (!S.tune) return;
-  clearTimeout(tryTimer); $('tmsg').textContent = ''; $('answers').hidden = true;   // 도는 동안에는 답하지 못하게 한다
-  setMove({ raw: S.tune.step === 'a' ? 'H' : 'J', name: '' });
-  tryTimer = setTimeout(() => { setMove(null); $('answers').hidden = false; $('try').textContent = '한 번 더 돌려 보기'; }, 1000);
+  clearTimeout(tryTimer); $('tmsg').textContent = ''; $('answers').hidden = true;   // 움직이는 동안에는 답하지 못하게 한다
+  setMove({ raw: S.tune.step ? 'R' : 'B', name: '' });
+  tryTimer = setTimeout(() => { setMove(null); $('answers').hidden = false; $('try').textContent = '한 번 더 움직여 보기'; }, 700);
 };
-document.querySelectorAll('#answers [data-side]').forEach(b => b.onclick = () => {
+document.querySelectorAll('#answers [data-saw]').forEach(b => b.onclick = () => {
   const t = S.tune; if (!t) return;
-  t.got[t.step] = { side: b.dataset.side, sign: b.dataset.turn === 'b' ? 1 : -1 };   // '뒤' 신호에 뒤로 돌았으면 바른 것
-  if (t.step === 'a') { t.step = 'b'; showTune(); return; }
-  if (!good(t.got)) { startTune('두 번 모두 같은 바퀴를 골랐어요. 처음부터 다시 해 볼게요.'); return; }
-  wheels = t.got; try { localStorage.setItem(KEY, JSON.stringify(wheels)); } catch {}
+  t.got.push(SAW[b.dataset.saw]);
+  if (!t.step) { t.step = 1; showTune(); return; }
+  const w = solve(...t.got);
+  if (!good(w)) { startTune('두 답이 서로 맞지 않아요. 한 번은 곧게 가고 한 번은 돌아야 해요. 처음부터 다시 해 볼게요.'); return; }
+  wheels = w; try { localStorage.setItem(KEY, JSON.stringify(wheels)); } catch {}
   S.tune = null; draw();
 });
 $('retune').onclick = () => startTune();
