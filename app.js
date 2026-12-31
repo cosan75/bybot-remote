@@ -1,15 +1,30 @@
 const $ = id => document.getElementById(id), enc = new TextEncoder();
-const S = { port: null, writer: null, busySince: 0, move: null, horn: false, lamp: false, blocked: false, speed: CONFIG.startSpeed, stops: 0, hornOff: 0, beat: 0, timer: 0, lock: null, closing: false };
+const S = { port: null, writer: null, busySince: 0, move: null, horn: false, lamp: false, blocked: false, speed: CONFIG.startSpeed, stops: 0, hornOff: 0, beat: 0, timer: 0, lock: null, closing: false, tune: null };
 
 const PC = !/Android|iPhone|iPad/.test(navigator.userAgent);
+
+// ---------- 바퀴 방향 맞추기 ----------
+// 보드의 모터 자리 두 개(a, b)가 실제로 어느 바퀴이고 어느 쪽으로 도는지 적어 둔다. side = 바퀴, sign = '앞' 신호에 앞으로 돌면 1, 뒤로 돌면 -1
+const KEY = 'bybot-wheels', NORMAL = { a: { side: 'right', sign: 1 }, b: { side: 'left', sign: 1 } };
+const LETTER = { '1,1': 'F', '-1,-1': 'B', '1,-1': 'L', '-1,1': 'R', '1,0': 'G', '0,1': 'I', '-1,0': 'H', '0,-1': 'J' };   // bybot_phone.ino의 a, b
+const good = w => ['a', 'b'].every(k => ['left', 'right'].includes(w?.[k]?.side) && [1, -1].includes(w[k].sign)) && w.a.side !== w.b.side;
+let wheels = null;
+try { const w = JSON.parse(localStorage.getItem(KEY)); if (good(w)) wheels = w; } catch {}
+function letter(m) {   // 가고 싶은 바퀴 움직임 → 보낼 글자
+  if (m.raw) return m.raw;
+  const w = wheels || NORMAL, turn = k => (({ f: 1, b: -1 })[m[w[k].side]] || 0) * w[k].sign;
+  return LETTER[turn('a') + ',' + turn('b')];
+}
+const guarded = () => 'FGI'.includes(letter(CONFIG.moves[0]));   // 보드의 앞 물체 멈춤은 F, G, I 글자에서만 일한다
 
 // ---------- 화면 ----------
 function draw() {
   const on = !!S.writer;
-  $('start').hidden = on; $('drive').hidden = !on;
+  $('start').hidden = on; $('drive').hidden = !on || !!S.tune; $('tune').hidden = !on || !S.tune;
+  $('noguard').hidden = guarded();
   $('wl').setAttribute('class', 'wheel ' + (S.move ? S.move.left : ''));
   $('wr').setAttribute('class', 'wheel ' + (S.move ? S.move.right : ''));
-  const warn = S.blocked && (!S.move || 'FGI'.includes(S.move.code));
+  const warn = S.blocked && (!S.move || 'FGI'.includes(letter(S.move)));
   $('say').className = warn ? 'warn' : '';
   const text = warn ? CONFIG.blocked : S.move ? S.move.name : PC ? CONFIG.idlePC : CONFIG.idle;
   if ($('say').textContent !== text) $('say').textContent = text;
@@ -30,7 +45,7 @@ async function tick() {
   let out = '';
   if (S.beat++ % 8 === 0) out += CONFIG.speeds[S.speed].code + (S.lamp ? 'W' : 'w');
   if (S.horn) out += 'V'; else if (S.hornOff > 0) { S.hornOff--; out += 'v'; }
-  if (S.move) out += S.move.code; else if (S.stops > 0) { S.stops--; out += 'S'; }
+  if (S.move) out += letter(S.move); else if (S.stops > 0) { S.stops--; out += 'S'; }
   if (!out) return;
   S.busySince = Date.now();
   try { await S.writer.write(enc.encode(out)); S.busySince = 0; } catch { S.busySince = 0; lost(); }
@@ -82,7 +97,7 @@ async function connect(pick) {
     if (!port) port = await navigator.serial.requestPort(ASK);
     await open(port);
     Object.assign(S, { port, writer: port.writable.getWriter(), busySince: 0, move: null, horn: false, lamp: false, blocked: false, stops: 3, hornOff: 1, beat: 0, closing: false });
-    S.timer = setInterval(tick, 120); $('other').hidden = true; draw(); listen(port); tick();
+    S.timer = setInterval(tick, 120); $('other').hidden = true; if (!wheels) startTune(); draw(); listen(port); tick();
     navigator.wakeLock?.request('screen').then(l => S.lock = l).catch(() => {});
   } catch (e) {
     if (e.name === 'NotFoundError') $('msg').textContent = PC ? '바이봇을 고르지 않았어요. 목록에서 HC-06을 누르고 연결을 눌러 주세요.' : '바이봇을 고르지 않았어요. 목록이 비어 있으면 휴대폰 설정 → 애플리케이션 → Chrome → 권한에서 주변 기기를 허용하고, 크롬을 완전히 닫았다가 다시 열어 주세요.';
@@ -91,7 +106,7 @@ async function connect(pick) {
 }
 async function close() {
   const { port, writer, reader } = S; S.closing = true; clearInterval(S.timer);
-  Object.assign(S, { writer: null, port: null, reader: null, move: null, horn: false, blocked: false }); draw();
+  clearTimeout(tryTimer); Object.assign(S, { tune: null, writer: null, port: null, reader: null, move: null, horn: false, blocked: false }); draw();
   S.lock?.release().catch(() => {}); S.lock = null;
   try { await reader?.cancel(); reader?.releaseLock(); } catch {}
   try { writer?.releaseLock(); } catch {}
@@ -105,6 +120,30 @@ $('bye').onclick = async () => {
   try { await Promise.race([w.write(enc.encode('vSwS')), new Promise(r => setTimeout(r, 600))]); } catch {}
   close();
 };
+
+// ---------- 방향 맞추기 화면: 모터를 하나씩 '뒤' 신호(H, J)로 돌린다. 뒤 신호는 앞 물체 때문에 막히지 않는다 ----------
+let tryTimer = 0;
+function startTune(msg = '') { release(); S.tune = { step: 'a', got: {} }; showTune(msg); draw(); }
+function showTune(msg = '') {
+  $('tstep').textContent = S.tune.step === 'a' ? '첫 번째 바퀴' : '두 번째 바퀴';
+  $('tmsg').textContent = msg; $('answers').hidden = true; $('try').textContent = '바퀴 돌려 보기'; $('skip').hidden = !wheels;
+}
+$('try').onclick = () => {
+  if (!S.tune) return;
+  clearTimeout(tryTimer); $('tmsg').textContent = ''; $('answers').hidden = true;   // 도는 동안에는 답하지 못하게 한다
+  setMove({ raw: S.tune.step === 'a' ? 'H' : 'J', name: '' });
+  tryTimer = setTimeout(() => { setMove(null); $('answers').hidden = false; $('try').textContent = '한 번 더 돌려 보기'; }, 1000);
+};
+document.querySelectorAll('#answers [data-side]').forEach(b => b.onclick = () => {
+  const t = S.tune; if (!t) return;
+  t.got[t.step] = { side: b.dataset.side, sign: b.dataset.turn === 'b' ? 1 : -1 };   // '뒤' 신호에 뒤로 돌았으면 바른 것
+  if (t.step === 'a') { t.step = 'b'; showTune(); return; }
+  if (!good(t.got)) { startTune('두 번 모두 같은 바퀴를 골랐어요. 처음부터 다시 해 볼게요.'); return; }
+  wheels = t.got; try { localStorage.setItem(KEY, JSON.stringify(wheels)); } catch {}
+  S.tune = null; draw();
+});
+$('retune').onclick = () => startTune();
+$('skip').onclick = () => { clearTimeout(tryTimer); release(); S.tune = null; draw(); };
 
 // ---------- 손가락과 키보드 ----------
 const pad = $('pad'); let finger = null;
@@ -127,7 +166,7 @@ function keyMove() {
   let x = 0, y = 0; for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
   setMove(x || y ? CONFIG.moves[(Math.round(Math.atan2(x, -y) / (Math.PI / 4)) + 8) % 8] : null);
 }
-addEventListener('keydown', e => { if (S.writer && KEYS[e.key]) { e.preventDefault(); held.add(e.key); keyMove(); } });
+addEventListener('keydown', e => { if (S.writer && !S.tune && KEYS[e.key]) { e.preventDefault(); held.add(e.key); keyMove(); } });
 addEventListener('keyup', e => { if (held.delete(e.key)) keyMove(); });
 addEventListener('blur', release);
 document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });

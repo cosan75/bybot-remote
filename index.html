@@ -30,7 +30,8 @@ a.go{display:inline-flex;align-items:center;text-decoration:none}
 /* 조종 */
 #drive{display:grid;grid-template-rows:auto 1fr auto;gap:12px;height:100dvh;touch-action:none}
 header{display:flex;justify-content:space-between;align-items:center;min-height:44px}
-header span{display:flex;align-items:center;gap:9px}
+header .link{padding:0 8px;white-space:nowrap}header div{white-space:nowrap}
+header span{white-space:nowrap;display:flex;align-items:center;gap:9px}
 header i{width:12px;height:12px;border-radius:50%;background:var(--led);box-shadow:0 0 10px var(--led)}
 .stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:0}
 #pad{position:relative;width:min(86vw,52dvh,460px);aspect-ratio:1;touch-action:none;cursor:grab;border-radius:50%}
@@ -49,9 +50,22 @@ header i{width:12px;height:12px;border-radius:50%;background:var(--led);box-shad
 .tool{min-height:64px;border:2px solid var(--trace);background:var(--board2);border-radius:14px;font-weight:700;touch-action:none}
 #lamp[aria-pressed=true]{background:var(--led);color:var(--ink);border-color:var(--led)}
 #horn.on{background:var(--red);border-color:var(--red)}
+/* 방향 맞추기 */
+#tune{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+#tune h1{font-size:26px}#tune p{margin:0;max-width:22em}
+#tstep{color:var(--led);font-weight:800}
+#tmsg:not(:empty){border:2px solid var(--red);border-radius:12px;padding:10px 14px}
+#answers{width:100%;max-width:420px}#answers>p{margin:0 auto 10px;font-weight:800;font-size:20px}
+#choice{display:grid;grid-template-columns:1fr 84px 1fr;grid-template-rows:1fr 1fr;gap:10px;align-items:stretch}
+#choice svg{grid-area:1/2/3/3;width:100%;align-self:center}
+#choice button{min-height:76px;border:2px solid var(--trace);background:var(--board2);border-radius:14px;font-weight:700;line-height:1.35;padding:6px}
+#choice .r{grid-column:3}
+#noguard{margin:0;color:var(--dim);font-size:15px;text-align:center;max-width:24em}
+@media (max-height:640px) and (orientation:portrait){#drive:has(#noguard:not([hidden])) #pad{width:min(60vw,34dvh)}#noguard{font-size:14px;line-height:1.35}#say{min-height:1.4em}}
 @media (orientation:landscape) and (max-height:560px){
  #drive{grid-template:auto 1fr/1fr minmax(220px,300px)}
  header{grid-column:1/-1}.stage{flex-direction:row;gap:20px}#pad{width:min(66dvh,36vw)}#say{width:8.5em;min-height:0;font-size:20px}#say.warn{font-size:16px;width:10.5em}
+ #drive:has(#noguard:not([hidden])) .stage{flex-wrap:wrap;align-content:center;row-gap:6px}#noguard{flex:0 0 100%;max-width:none;font-size:14px;line-height:1.35}#drive:has(#noguard:not([hidden])) #pad{width:min(52dvh,30vw)}
  .tools{align-self:center}
 }
 @media (prefers-reduced-motion:reduce){#knob{transition:none}}
@@ -67,8 +81,26 @@ header i{width:12px;height:12px;border-radius:50%;background:var(--led);box-shad
   <a class="go" id="chrome" hidden href="intent://cosan75.github.io/bybot-remote/#Intent;scheme=https;package=com.android.chrome;end">크롬으로 열기</a>
   <button class="link" id="other" hidden>다른 바이봇 고르기</button>
 </main>
+<main id="tune" hidden>
+  <h1>방향 맞추기</h1>
+  <p id="tstep"></p>
+  <p>바이봇을 들고, 눈처럼 생긴 둥근 센서가 앞을 보게 하세요. 버튼을 누르면 바퀴 하나가 1초 돌아요.</p>
+  <button class="go" id="try">바퀴 돌려 보기</button>
+  <div id="answers" hidden>
+    <p>어느 바퀴가 어느 쪽으로 돌았나요?</p>
+    <div id="choice">
+      <button data-side="left" data-turn="f">왼쪽 바퀴<br>▲ 앞으로</button>
+      <svg viewBox="0 0 200 200" aria-hidden="true"><rect x="2" y="62" width="28" height="76" rx="9" fill="#141a17"/><rect x="170" y="62" width="28" height="76" rx="9" fill="#141a17"/><circle cx="100" cy="100" r="75" fill="#0f6340" stroke="#f3f7ef" stroke-width="4"/><circle cx="76" cy="44" r="13" fill="#dfe6e1"/><circle cx="124" cy="44" r="13" fill="#dfe6e1"/></svg>
+      <button class="r" data-side="right" data-turn="f">오른쪽 바퀴<br>▲ 앞으로</button>
+      <button data-side="left" data-turn="b">왼쪽 바퀴<br>▼ 뒤로</button>
+      <button class="r" data-side="right" data-turn="b">오른쪽 바퀴<br>▼ 뒤로</button>
+    </div>
+  </div>
+  <p id="tmsg" role="alert"></p>
+  <button class="link" id="skip">그만두기</button>
+</main>
 <main id="drive" hidden>
-  <header><span><i></i>연결됨</span><button class="link" id="bye">연결 끊기</button></header>
+  <header><span><i></i>연결됨</span><div><button class="link" id="retune">방향 맞추기</button><button class="link" id="bye">연결 끊기</button></div></header>
   <div class="stage">
     <div id="pad" tabindex="0" role="application" aria-label="조종판. 가고 싶은 쪽으로 끌거나 방향키를 누르세요">
       <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -81,6 +113,7 @@ header i{width:12px;height:12px;border-radius:50%;background:var(--led);box-shad
       <div id="knob"></div>
     </div>
     <p id="say" aria-live="polite"></p>
+    <p id="noguard" hidden>이 바이봇은 앞에 물체가 있어도 저절로 멈추지 않아요. 부딪히지 않게 살펴 주세요.</p>
   </div>
   <div class="tools">
     <div id="speeds" role="radiogroup" aria-label="빠르기"></div>
